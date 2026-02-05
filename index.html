@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mountain Explorer</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #87CEEB; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            text-align: center;
+            color: white;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 20px;
+            pointer-events: none;
+            display: block;
+            user-select: none;
+            z-index: 10;
+        }
+        
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            font-size: 14px;
+            text-shadow: 1px 1px 2px black;
+            pointer-events: none;
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 30px;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px black;
+        }
+
+        /* --- NPC DIALOGUE BUBBLE --- */
+        #npc-bubble {
+            position: absolute;
+            display: none; /* Hidden initially */
+            background: white;
+            color: black;
+            padding: 10px 15px;
+            border-radius: 15px;
+            border: 2px solid #333;
+            font-size: 14px;
+            font-weight: bold;
+            pointer-events: none;
+            transform: translate(-50%, -100%);
+            margin-top: -20px;
+            white-space: nowrap;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3);
+            z-index: 50;
+        }
+        #npc-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 8px 8px 0;
+            border-style: solid;
+            border-color: #333 transparent transparent transparent;
+        }
+
+        /* --- HOTBAR --- */
+        #hotbar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .slot {
+            background: rgba(0, 0, 0, 0.5);
+            color: rgba(255, 255, 255, 0.7);
+            padding: 10px 15px;
+            border: 2px solid #555;
+            border-radius: 4px;
+            font-weight: bold;
+            transition: all 0.2s;
+            font-size: 12px;
+        }
+        .slot.active {
+            border-color: #FFD700;
+            color: white;
+            background: rgba(0, 0, 0, 0.8);
+            transform: scale(1.1);
+        }
+        .slot.locked {
+            opacity: 0.3;
+            border-color: #333;
+        }
+
+        /* --- MENUS --- */
+        .menu-overlay {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 20px;
+            border-radius: 12px;
+            border: 3px solid #888;
+            z-index: 100;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+            color: white;
+            text-align: center;
+        }
+
+        #build-menu { grid-template-columns: repeat(4, 1fr); gap: 15px; }
+        
+        .menu-title {
+            grid-column: span 4;
+            margin-bottom: 10px;
+            font-size: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .menu-item {
+            width: 80px;
+            height: 90px;
+            background: #444;
+            border: 2px solid #666;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #ddd;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+        
+        .menu-item:hover {
+            background: #555;
+            border-color: #FFD700;
+            transform: scale(1.05);
+            color: white;
+        }
+
+        /* Icons */
+        .icon { width: 40px; height: 40px; margin-bottom: 8px; border: 1px solid #000; box-shadow: 2px 2px 5px rgba(0,0,0,0.5); }
+        .icon-dirt { background: #5d4037; }
+        .icon-stone { background: #757575; }
+        .icon-wood { background: #8d6e63; }
+        .icon-torch { background: radial-gradient(circle, #FFD700 20%, #FF4500 80%); }
+        .icon-seeds { background: #90EE90; clip-path: polygon(50% 0%, 0% 100%, 100% 100%); }
+        .icon-chest { background: linear-gradient(to bottom, #A0522D 30%, #8B4513 30%); }
+        .icon-bench { background: #DEB887; border-top: 5px solid #8B4513; }
+        .icon-axe { background: #8d6e63; border-right: 10px solid #777; clip-path: polygon(0 0, 100% 20%, 100% 80%, 0 100%); }
+        .icon-pick { background: #8d6e63; border-top: 10px solid #777; }
+        .icon-door { background: #654321; border: 2px solid #3e2723; border-bottom: none; }
+        .icon-door::after { content: ''; display: block; width: 6px; height: 6px; background: #FFD700; margin-top: 18px; margin-left: 28px; border-radius: 50%; }
+
+        /* Crafting Specifics */
+        #crafting-menu { display: none; gap: 20px; }
+        .craft-btn { padding: 10px 20px; background: #228B22; border: none; color: white; cursor: pointer; border-radius: 5px; margin-top: 5px; }
+        .craft-btn:hover { background: #32CD32; }
+        .craft-row { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+
+    </style>
+</head>
+<body>
+    <div id="instructions">
+        <h1>Mountain Explorer</h1>
+        <p>Click to Start</p>
+        <p>WASD to Move | SPACE to Jump</p>
+        <p><strong>Left Click</strong> to Break | <strong>Right Click</strong> to Place</p>
+        <p><strong>'E'</strong> Build Menu | <strong>'C'</strong> Craft (Near Bench)</p>
+    </div>
+    
+    <div id="hud">FPS: <span id="fps">60</span></div>
+    
+    <div id="crosshair">+</div>
+    
+    <div id="hotbar">
+        <div class="slot active" id="slot-1">Dirt</div>
+        <div class="slot" id="slot-2">Stone</div>
+        <div class="slot" id="slot-3">Wood</div>
+        <div class="slot" id="slot-4">Torch</div>
+        <div class="slot" id="slot-5">Seeds</div>
+        <div class="slot" id="slot-6">Chest</div>
+        <div class="slot" id="slot-7">Bench</div>
+        <div class="slot locked" id="slot-8">Axe</div>
+        <div class="slot locked" id="slot-9">Pick</div>
+        <div class="slot" id="slot-10">Door</div>
+    </div>
+
+    <!-- NPC Speech Bubble -->
+    <div id="npc-bubble">Hello! I'm your Guide.</div>
+
+    <!-- Build Menu -->
+    <div id="build-menu" class="menu-overlay" style="display: none; grid-template-columns: repeat(4, 1fr);">
+        <div class="menu-title">Select Block</div>
+        <div class="menu-item" onclick="selectItem(1)"><div class="icon icon-dirt"></div>Dirt</div>
+        <div class="menu-item" onclick="selectItem(2)"><div class="icon icon-stone"></div>Stone</div>
+        <div class="menu-item" onclick="selectItem(3)"><div class="icon icon-wood"></div>Wood</div>
+        <div class="menu-item" onclick="selectItem(4)"><div class="icon icon-torch"></div>Torch</div>
+        <div class="menu-item" onclick="selectItem(5)"><div class="icon icon-seeds"></div>Seeds</div>
+        <div class="menu-item" onclick="selectItem(6)"><div class="icon icon-chest"></div>Chest</div>
+        <div class="menu-item" onclick="selectItem(7)"><div class="icon icon-bench"></div>Bench</div>
+        <div class="menu-item" onclick="selectItem(10)"><div class="icon icon-door"></div>Door</div>
+    </div>
+
+    <!-- Crafting Menu -->
+    <div id="crafting-menu" class="menu-overlay" style="display: none; flex-direction: row;">
+        <div class="menu-title" style="width:100%">Crafting Bench</div>
+        <div class="craft-row">
+            <div class="menu-item"><div class="icon icon-axe"></div></div>
+            <span>Axe</span>
+            <button class="craft-btn" onclick="craftItem('axe')">Craft</button>
+        </div>
+        <div class="craft-row">
+            <div class="menu-item"><div class="icon icon-pick"></div></div>
+            <span>Pickaxe</span>
+            <button class="craft-btn" onclick="craftItem('pickaxe')">Craft</button>
+        </div>
+        <div style="width: 100%; margin-top: 10px; font-size: 12px; color: #aaa;">(Press C to Close)</div>
+    </div>
+
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- 1. SIMPLEX NOISE IMPLEMENTATION ---
+        const SimplexNoise = function(r) {
+            if (r == undefined) r = Math.random;
+            this.grad3 = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]];
+            this.p = [];
+            for (var i=0; i<256; i++) this.p[i] = Math.floor(r()*256);
+            this.perm = [];
+            for(var i=0; i<512; i++) this.perm[i]=this.p[i & 255];
+            this.dot = function(g, x, y) { return g[0]*x + g[1]*y; };
+            this.noise2D = function(xin, yin) {
+                var n0, n1, n2;
+                var F2 = 0.5*(Math.sqrt(3.0)-1.0);
+                var s = (xin+yin)*F2;
+                var i = Math.floor(xin+s);
+                var j = Math.floor(yin+s);
+                var G2 = (3.0-Math.sqrt(3.0))/6.0;
+                var t = (i+j)*G2;
+                var X0 = i-t;
+                var Y0 = j-t;
+                var x0 = xin-X0;
+                var y0 = yin-Y0;
+                var i1, j1;
+                if(x0>y0) {i1=1; j1=0;} else {i1=0; j1=1;}
+                var x1 = x0 - i1 + G2;
+                var y1 = y0 - j1 + G2;
+                var x2 = x0 - 1.0 + 2.0*G2;
+                var y2 = y0 - 1.0 + 2.0*G2;
+                var ii = i & 255;
+                var jj = j & 255;
+                var gi0 = this.perm[ii+this.perm[jj]] % 12;
+                var gi1 = this.perm[ii+i1+this.perm[jj+j1]] % 12;
+                var gi2 = this.perm[ii+1+this.perm[jj+1]] % 12;
+                var t0 = 0.5 - x0*x0 - y0*y0;
+                if(t0<0) n0 = 0.0;
+                else {t0 *= t0; n0 = t0 * t0 * this.dot(this.grad3[gi0], x0, y0);}
+                var t1 = 0.5 - x1*x1 - y1*y1;
+                if(t1<0) n1 = 0.0;
+                else {t1 *= t1; n1 = t1 * t1 * this.dot(this.grad3[gi1], x1, y1);}
+                var t2 = 0.5 - x2*x2 - y2*y2;
+                if(t2<0) n2 = 0.0;
+                else {t2 *= t2; n2 = t2 * t2 * this.dot(this.grad3[gi2], x2, y2);}
+                return 70.0 * (n0 + n1 + n2);
+            };
+        };
+
+        // --- 2. GAME VARIABLES ---
+        let camera, scene, renderer;
+        let controls;
+        let moveForward = false;
+        let moveBackward = false;
+        let moveLeft = false;
+        let moveRight = false;
+        let canJump = false;
+        let isMenuOpen = false;
+        let isCraftingOpen = false;
+        
+        let inventory = { axe: false, pickaxe: false };
+        
+        // Physics variables
+        let velocity = new THREE.Vector3();
+        let direction = new THREE.Vector3();
+        let prevTime = performance.now();
+        const raycaster = new THREE.Raycaster();
+        
+        // Building Variables
+        const buildRaycaster = new THREE.Raycaster();
+        let placedBlocks = [];
+        let crops = [];
+        let currentBlockType = 1; 
+        const BLOCK_SIZE = 5;
+        
+        // Game Objects
+        let terrainMesh;
+        let waterMesh;
+        let handGroup; 
+        let toolMeshes = {}; 
+        let isSwinging = false;
+        let swingProgress = 0;
+        let yetis = []; 
+        let npcGroup; // Companion
+        let npcBubbleElement;
+        let npcTimer = 0;
+        
+        const WORLD_WIDTH = 256;
+        const WORLD_DEPTH = 256;
+        const WATER_LEVEL = 5;
+        const PLAYER_HEIGHT = 10;
+        const CHUNK_SIZE = 500;
+        
+        const noise = new SimplexNoise();
+
+        // --- 3. INITIALIZATION ---
+        init();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB); 
+            scene.fog = new THREE.Fog(0x87CEEB, 10, 350);
+
+            // Lighting
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+            hemiLight.position.set(0, 200, 0);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(50, 200, 100);
+            dirLight.castShadow = true;
+            dirLight.shadow.camera.top = 100;
+            dirLight.shadow.camera.bottom = -100;
+            dirLight.shadow.camera.left = -100;
+            dirLight.shadow.camera.right = 100;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            scene.add(dirLight);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+            // Controls
+            const pitchObject = new THREE.Object3D();
+            pitchObject.add(camera);
+            const yawObject = new THREE.Object3D();
+            yawObject.position.y = 20;
+            yawObject.add(pitchObject);
+            scene.add(yawObject);
+
+            controls = {
+                getObject: function() { return yawObject; },
+                getPitchObject: function() { return pitchObject; },
+                isLocked: false
+            };
+
+            const instructions = document.getElementById('instructions');
+            npcBubbleElement = document.getElementById('npc-bubble');
+
+            // --- CLICK HANDLER ---
+            document.addEventListener('mousedown', function(event) {
+                if (isMenuOpen || isCraftingOpen) return;
+
+                if (!controls.isLocked) {
+                    document.body.requestPointerLock();
+                } else {
+                    if (event.button === 0) { // Left Click
+                        swingHand();
+                        breakBlock();
+                    } else if (event.button === 2) { // Right Click
+                        placeBlock();
+                    }
+                }
+            });
+
+            window.addEventListener('contextmenu', e => e.preventDefault());
+
+            document.addEventListener('pointerlockchange', function() {
+                if (document.pointerLockElement === document.body) {
+                    controls.isLocked = true;
+                    instructions.style.display = 'none';
+                    closeAllMenus();
+                } else {
+                    controls.isLocked = false;
+                    if (!isMenuOpen && !isCraftingOpen) {
+                        instructions.style.display = 'block';
+                    }
+                }
+            });
+
+            document.addEventListener('mousemove', function(event) {
+                if (!controls.isLocked) return;
+                yawObject.rotation.y -= event.movementX * 0.002;
+                pitchObject.rotation.x -= event.movementY * 0.002;
+                pitchObject.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitchObject.rotation.x));
+            });
+
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+
+            generateTerrain();
+            createWater();
+            createCaves();
+            createTools();
+            createNPC();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // --- NPC SYSTEM ---
+
+        function createNPC() {
+            npcGroup = new THREE.Group();
+            const skinMat = new THREE.MeshLambertMaterial({ color: 0xFFCCAA });
+            const shirtMat = new THREE.MeshLambertMaterial({ color: 0xff6600 }); // Orange Guide shirt
+            const pantsMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
+            
+            // Body
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 1), shirtMat);
+            body.position.y = 2.5;
+
+            // Head
+            const head = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skinMat);
+            head.position.y = 4;
+
+            // Legs
+            const lLeg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 0.5), pantsMat); lLeg.position.set(-0.4, 0.75, 0);
+            const rLeg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 0.5), pantsMat); rLeg.position.set(0.4, 0.75, 0);
+
+            // Backpack
+            const backpack = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 0.5), new THREE.MeshLambertMaterial({color: 0x5555AA}));
+            backpack.position.set(0, 2.8, -0.6);
+
+            npcGroup.add(body, head, lLeg, rLeg, backpack);
+            
+            // Spawn near player
+            npcGroup.position.set(5, 50, 5); 
+            scene.add(npcGroup);
+            
+            showBubble("Welcome to the mountains!");
+        }
+
+        function updateNPC(delta) {
+            if (!npcGroup) return;
+
+            // 1. Follow Player logic
+            const playerPos = controls.getObject().position;
+            const dist = npcGroup.position.distanceTo(playerPos);
+            
+            // Move if far, stop if close
+            if (dist > 8) {
+                const dir = new THREE.Vector3().subVectors(playerPos, npcGroup.position).normalize();
+                // Ignore Y for movement vector to keep speed consistent on flat ground
+                dir.y = 0; 
+                dir.normalize();
+                
+                npcGroup.position.x += dir.x * 6.0 * delta; // Speed 6
+                npcGroup.position.z += dir.z * 6.0 * delta;
+                
+                // Face player
+                npcGroup.lookAt(playerPos.x, npcGroup.position.y, playerPos.z);
+            }
+
+            // 2. Ground Clamping
+            const groundY = getHeightAt(npcGroup.position.x, npcGroup.position.z);
+            npcGroup.position.y = groundY;
+
+            // 3. Dialogue Timer
+            npcTimer += delta;
+            if (npcTimer > 15) { // Every 15 seconds, give a tip
+                npcTimer = 0;
+                const tips = [
+                    "Press 'E' to build a shelter!",
+                    "Right click to place blocks.",
+                    "Look for caves to explore.",
+                    "Stay safe out there!",
+                    "You can craft tools at a Bench.",
+                    "The view is nice, isn't it?",
+                    "If you get stuck, jump!"
+                ];
+                showBubble(tips[Math.floor(Math.random() * tips.length)]);
+            }
+
+            // 4. Update Bubble Position on Screen
+            updateBubblePosition();
+        }
+
+        function showBubble(text) {
+            npcBubbleElement.innerText = text;
+            npcBubbleElement.style.display = 'block';
+            
+            // Hide after 4 seconds
+            setTimeout(() => {
+                npcBubbleElement.style.display = 'none';
+            }, 4000);
+        }
+
+        function updateBubblePosition() {
+            if (npcBubbleElement.style.display === 'none') return;
+
+            // Get NPC Head position in world space
+            const headPos = npcGroup.position.clone();
+            headPos.y += 5.5; // Above head
+
+            // Project to 2D screen space
+            headPos.project(camera);
+
+            const x = (headPos.x * .5 + .5) * window.innerWidth;
+            const y = (-(headPos.y * .5) + .5) * window.innerHeight;
+
+            // Check if behind camera
+            if (headPos.z > 1) {
+                npcBubbleElement.style.display = 'none'; // Hide if behind
+            } else {
+                npcBubbleElement.style.display = 'block';
+                npcBubbleElement.style.left = `${x}px`;
+                npcBubbleElement.style.top = `${y}px`;
+            }
+        }
+
+        // --- MENU LOGIC ---
+
+        function closeAllMenus() {
+            isMenuOpen = false;
+            isCraftingOpen = false;
+            document.getElementById('build-menu').style.display = 'none';
+            document.getElementById('crafting-menu').style.display = 'none';
+        }
+
+        function toggleMenu() {
+            if (isMenuOpen) {
+                closeAllMenus();
+                document.body.requestPointerLock();
+            } else {
+                isMenuOpen = true;
+                isCraftingOpen = false;
+                document.exitPointerLock();
+                document.getElementById('build-menu').style.display = 'grid';
+                document.getElementById('crafting-menu').style.display = 'none';
+                document.getElementById('instructions').style.display = 'none';
+                showBubble("That's the build menu!");
+            }
+        }
+
+        function toggleCrafting() {
+            if (isCraftingOpen) {
+                closeAllMenus();
+                document.body.requestPointerLock();
+            } else {
+                if (isNearBench()) {
+                    isCraftingOpen = true;
+                    isMenuOpen = false;
+                    document.exitPointerLock();
+                    document.getElementById('crafting-menu').style.display = 'flex';
+                    document.getElementById('build-menu').style.display = 'none';
+                    document.getElementById('instructions').style.display = 'none';
+                    showBubble("Time to craft some tools.");
+                } else {
+                    showBubble("You need a Bench to craft!");
+                }
+            }
+        }
+
+        function isNearBench() {
+            const pos = controls.getObject().position;
+            for (let block of placedBlocks) {
+                if (block.userData.isBench) {
+                    if (pos.distanceTo(block.position) < 20) return true;
+                }
+            }
+            return false;
+        }
+
+        window.selectItem = function(id) {
+            updateUI(id);
+            closeAllMenus();
+            document.body.requestPointerLock();
+        };
+
+        window.craftItem = function(item) {
+            inventory[item] = true;
+            if (item === 'axe') document.getElementById('slot-8').classList.remove('locked');
+            if (item === 'pickaxe') document.getElementById('slot-9').classList.remove('locked');
+            closeAllMenus();
+            document.body.requestPointerLock();
+            if (item === 'axe') updateUI(8);
+            if (item === 'pickaxe') updateUI(9);
+            showBubble("Nice tool! Now you're ready.");
+        };
+
+        // --- WORLD GEN ---
+        function generateTerrain() {
+            const geometry = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, WORLD_WIDTH - 1, WORLD_DEPTH - 1);
+            geometry.rotateX(-Math.PI / 2);
+            const vertices = geometry.attributes.position.array;
+            const colors = [];
+            const colorLow = new THREE.Color(0x228B22);
+            const colorMid = new THREE.Color(0x808080);
+            const colorHigh = new THREE.Color(0xFFFFFF);
+            const colorSand = new THREE.Color(0xE6C288);
+
+            for (let i = 0; i < vertices.length; i += 3) {
+                const x = vertices[i];
+                const z = vertices[i + 2];
+                let y = noise.noise2D(x * 0.01, z * 0.01) * 20;
+                let mountain = noise.noise2D(x * 0.003, z * 0.003);
+                if (mountain > 0) y += Math.pow(mountain, 2) * 80;
+                const riverPath = Math.sin(x * 0.015) * 50;
+                if (Math.abs(z - riverPath) < 15) y -= (15 - Math.abs(z - riverPath)) * 1.5;
+                vertices[i + 1] = y;
+
+                let color;
+                if (y < WATER_LEVEL + 2) color = colorSand;
+                else if (y < 35) color = colorLow;
+                else if (y < 70) color = colorMid;
+                else color = colorHigh;
+                colors.push(color.r, color.g, color.b);
+
+                if (y > 90 && Math.random() < 0.008) createYeti(x, y, z);
+            }
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geometry.computeVertexNormals();
+            const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+            terrainMesh = new THREE.Mesh(geometry, material);
+            terrainMesh.receiveShadow = true;
+            terrainMesh.castShadow = true;
+            scene.add(terrainMesh);
+        }
+
+        function createWater() {
+            const waterGeo = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE);
+            waterGeo.rotateX(-Math.PI / 2);
+            const waterMat = new THREE.MeshPhongMaterial({ color: 0x006994, transparent: true, opacity: 0.6, shininess: 90 });
+            waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.position.y = WATER_LEVEL;
+            scene.add(waterMesh);
+        }
+
+        function createCaves() {
+            const caveMaterial = new THREE.MeshLambertMaterial({ color: 0x4a4a4a });
+            function buildCave(x, z) {
+                const caveGroup = new THREE.Group();
+                for(let i=0; i<5; i++) {
+                    const arch = new THREE.Group();
+                    const left = new THREE.Mesh(new THREE.DodecahedronGeometry(5, 0), caveMaterial);
+                    left.position.set(-6, 0, 0); left.scale.set(1, 2, 1);
+                    const right = new THREE.Mesh(new THREE.DodecahedronGeometry(5, 0), caveMaterial);
+                    right.position.set(6, 0, 0); right.scale.set(1, 2, 1);
+                    const roof = new THREE.Mesh(new THREE.DodecahedronGeometry(6, 0), caveMaterial);
+                    roof.position.set(0, 7, 0); roof.scale.set(2, 0.8, 1);
+                    arch.add(left); arch.add(right); arch.add(roof);
+                    arch.position.z = i * -8;
+                    arch.rotation.z = (Math.random() - 0.5) * 0.2;
+                    arch.rotation.y = (Math.random() - 0.5) * 0.2;
+                    caveGroup.add(arch);
+                }
+                const light = new THREE.PointLight(0xffaa00, 1, 30);
+                light.position.set(0, 2, -20);
+                caveGroup.add(light);
+                caveGroup.position.set(x, getHeightAt(x, z) + 3, z);
+                caveGroup.rotation.y = Math.random() * Math.PI * 2;
+                scene.add(caveGroup);
+            }
+            buildCave(50, 50); buildCave(-80, 20); buildCave(20, -60);
+        }
+
+        function createYeti(x, y, z) {
+            const yetiGroup = new THREE.Group();
+            const furMat = new THREE.MeshLambertMaterial({ color: 0xeeeeee }); 
+            const faceMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 2), furMat); body.position.y = 2;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), furMat); head.position.y = 4.5;
+            const face = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.8), faceMat); face.position.set(0, 4.5, 0.76);
+            const armGeo = new THREE.BoxGeometry(0.8, 3.5, 0.8);
+            const armL = new THREE.Mesh(armGeo, furMat); armL.position.set(-2, 3, 0); armL.rotation.z = 0.3;
+            const armR = new THREE.Mesh(armGeo, furMat); armR.position.set(2, 3, 0); armR.rotation.z = -0.3;
+            const legGeo = new THREE.BoxGeometry(1, 2, 1);
+            const legL = new THREE.Mesh(legGeo, furMat); legL.position.set(-0.8, 1, 0);
+            const legR = new THREE.Mesh(legGeo, furMat); legR.position.set(0.8, 1, 0);
+            yetiGroup.add(body, head, face, armL, armR, legL, legR);
+            yetiGroup.position.set(x, y, z);
+            yetiGroup.rotation.y = Math.random() * Math.PI * 2;
+            yetiGroup.userData.id = Math.random() * 100;
+            scene.add(yetiGroup);
+            yetis.push(yetiGroup);
+        }
+
+        // --- TOOLS ---
+        function createTools() {
+            handGroup = new THREE.Group();
+            
+            // 1. Sword
+            const sword = new THREE.Group();
+            const h1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 8), new THREE.MeshLambertMaterial({ color: 0x8B4513 })); h1.position.y = -0.2;
+            const g1 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0xFFD700 })); g1.position.y = 0;
+            const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.2, 0.02), new THREE.MeshStandardMaterial({ color: 0xcccccc })); b1.position.y = 0.6;
+            sword.add(h1, g1, b1);
+            toolMeshes.sword = sword;
+            handGroup.add(sword);
+
+            // 2. Axe
+            const axe = new THREE.Group();
+            const h2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 8), new THREE.MeshLambertMaterial({ color: 0x8B4513 })); h2.position.y = 0.2;
+            const head2 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.1), new THREE.MeshStandardMaterial({ color: 0x555555 })); head2.position.y = 0.7; head2.position.x = 0.2;
+            axe.add(h2, head2);
+            axe.visible = false;
+            toolMeshes.axe = axe;
+            handGroup.add(axe);
+
+            // 3. Pickaxe
+            const pick = new THREE.Group();
+            const h3 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 8), new THREE.MeshLambertMaterial({ color: 0x8B4513 })); h3.position.y = 0.2;
+            const head3 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: 0x555555 })); head3.position.y = 0.7; 
+            pick.add(h3, head3);
+            pick.visible = false;
+            toolMeshes.pickaxe = pick;
+            handGroup.add(pick);
+
+            // Positioning
+            handGroup.position.set(0.5, -0.4, -1); 
+            handGroup.rotation.set(0.2, -0.2, 0);
+            controls.getPitchObject().add(handGroup);
+        }
+
+        function updateHandVisuals() {
+            // Default to sword
+            toolMeshes.sword.visible = false;
+            toolMeshes.axe.visible = false;
+            toolMeshes.pickaxe.visible = false;
+
+            if (currentBlockType === 8 && inventory.axe) {
+                toolMeshes.axe.visible = true;
+            } else if (currentBlockType === 9 && inventory.pickaxe) {
+                toolMeshes.pickaxe.visible = true;
+            } else {
+                // Show sword for build slots
+                toolMeshes.sword.visible = true;
+            }
+        }
+
+        function placeBlock() {
+            buildRaycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const intersectObjects = [terrainMesh, ...placedBlocks];
+            const intersects = buildRaycaster.intersectObjects(intersectObjects);
+
+            if (intersects.length > 0) {
+                const intersect = intersects[0];
+                if (intersect.distance > 30) return;
+
+                const pos = new THREE.Vector3().copy(intersect.point).add(intersect.face.normal.multiplyScalar(BLOCK_SIZE / 2));
+                pos.x = Math.floor(pos.x / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE / 2;
+                pos.y = Math.floor(pos.y / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE / 2;
+                pos.z = Math.floor(pos.z / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE / 2;
+
+                if (currentBlockType === 5) { // Seeds
+                    let isDirt = false;
+                    if (intersect.object === terrainMesh) {
+                        if (intersect.point.y > WATER_LEVEL + 2 && intersect.point.y < 35) isDirt = true;
+                    } else if (intersect.object.material.color.getHex() === 0x5d4037) isDirt = true;
+
+                    if (isDirt && intersect.face.normal.y > 0.5) {
+                        const cropGroup = new THREE.Group();
+                        const cropMat = new THREE.MeshLambertMaterial({ color: 0x90EE90, side: THREE.DoubleSide });
+                        const geo = new THREE.PlaneGeometry(3, 4);
+                        const p1 = new THREE.Mesh(geo, cropMat); const p2 = new THREE.Mesh(geo, cropMat);
+                        p2.rotation.y = Math.PI / 2; p1.position.y = 2; p2.position.y = 2;
+                        cropGroup.add(p1, p2);
+                        cropGroup.position.copy(pos); cropGroup.position.y -= BLOCK_SIZE / 2; 
+                        cropGroup.userData = { isCrop: true, age: 0, maxAge: 5 + Math.random() * 5 };
+                        cropGroup.scale.set(0.1, 0.1, 0.1);
+                        scene.add(cropGroup); crops.push(cropGroup);
+                        showBubble("Farming is a great way to relax.");
+                    }
+                    return; 
+                }
+
+                if (currentBlockType === 6) { // Chest
+                    const chestGroup = new THREE.Group();
+                    const chestMat = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+                    const base = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 4), chestMat); base.position.y = -1;
+                    const lid = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1, 4.2), new THREE.MeshLambertMaterial({ color: 0xA0522D })); lid.position.y = 1;
+                    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.2), new THREE.MeshLambertMaterial({ color: 0xFFD700 })); latch.position.set(0, 0.5, 2.1);
+                    chestGroup.add(base, lid, latch); chestGroup.position.copy(pos);
+                    scene.add(chestGroup); placedBlocks.push(base); placedBlocks.push(lid);
+                    return;
+                }
+
+                if (currentBlockType === 7) { // Bench
+                    const benchGroup = new THREE.Group();
+                    const top = new THREE.Mesh(new THREE.BoxGeometry(5, 1.5, 5), new THREE.MeshLambertMaterial({ color: 0xDEB887 })); top.position.y = 1.75;
+                    top.userData.isBench = true; // Mark as bench
+                    const legMat = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+                    const l1 = new THREE.Mesh(new THREE.BoxGeometry(1, 3.5, 1), legMat); l1.position.set(-1.8, -0.75, 1.8);
+                    const l2 = new THREE.Mesh(new THREE.BoxGeometry(1, 3.5, 1), legMat); l2.position.set(1.8, -0.75, 1.8);
+                    const l3 = new THREE.Mesh(new THREE.BoxGeometry(1, 3.5, 1), legMat); l3.position.set(-1.8, -0.75, -1.8);
+                    const l4 = new THREE.Mesh(new THREE.BoxGeometry(1, 3.5, 1), legMat); l4.position.set(1.8, -0.75, -1.8);
+                    const tool = new THREE.Mesh(new THREE.BoxGeometry(1, 0.2, 1), new THREE.MeshLambertMaterial({color: 0x555555})); tool.position.set(0, 2.6, 0);
+                    benchGroup.add(top, l1, l2, l3, l4, tool); benchGroup.position.copy(pos);
+                    scene.add(benchGroup); placedBlocks.push(top);
+                    showBubble("Press 'C' near that bench to craft!");
+                    return;
+                }
+
+                if (currentBlockType === 10) { // Door
+                    const doorGroup = new THREE.Group();
+                    // Frame
+                    const frameMat = new THREE.MeshLambertMaterial({ color: 0x3e2723 });
+                    const lPost = new THREE.Mesh(new THREE.BoxGeometry(0.5, 10, 0.5), frameMat); lPost.position.set(-2.25, 0, 0);
+                    const rPost = new THREE.Mesh(new THREE.BoxGeometry(0.5, 10, 0.5), frameMat); rPost.position.set(2.25, 0, 0);
+                    const topPost = new THREE.Mesh(new THREE.BoxGeometry(5, 0.5, 0.5), frameMat); topPost.position.set(0, 4.75, 0);
+                    
+                    // Inner Door
+                    const doorMat = new THREE.MeshLambertMaterial({ color: 0x654321 });
+                    const door = new THREE.Mesh(new THREE.BoxGeometry(4, 9, 0.2), doorMat);
+                    
+                    // Handle
+                    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.4), new THREE.MeshLambertMaterial({ color: 0xFFD700 }));
+                    handle.position.set(1.5, 0, 0.2); // Right side, mid height
+                    door.add(handle);
+
+                    doorGroup.add(lPost, rPost, topPost, door);
+                    
+                    // Doors are 2 blocks high (10 units), so we need to position them properly
+                    // pos is the center of the bottom block
+                    // Move up by 2.5 (half block) to center the 10-unit high door relative to the 5-unit grid
+                    doorGroup.position.copy(pos);
+                    doorGroup.position.y += 2.5; 
+
+                    scene.add(doorGroup);
+                    placedBlocks.push(door); // Make door destructible
+                    showBubble("A nice solid door.");
+                    return;
+                }
+                
+                // Don't place tools as blocks
+                if (currentBlockType >= 8) return;
+
+                // Basic Blocks
+                let mat;
+                let isLight = false;
+                if (currentBlockType === 1) mat = new THREE.MeshLambertMaterial({ map: null, color: 0x5d4037 }); 
+                else if (currentBlockType === 2) mat = new THREE.MeshLambertMaterial({ map: null, color: 0x757575 }); 
+                else if (currentBlockType === 3) mat = new THREE.MeshLambertMaterial({ map: null, color: 0x8d6e63 }); 
+                else if (currentBlockType === 4) { mat = new THREE.MeshLambertMaterial({ color: 0xFFD700, emissive: 0xFF4500 }); isLight = true; }
+
+                const size = isLight ? BLOCK_SIZE / 2 : BLOCK_SIZE;
+                const block = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), mat);
+                block.position.copy(pos); block.castShadow = true; block.receiveShadow = true;
+                if (isLight) block.add(new THREE.PointLight(0xff6600, 1, 40));
+                scene.add(block); placedBlocks.push(block);
+                
+                showBubble("Good placement.");
+            }
+        }
+
+        function breakBlock() {
+            buildRaycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const targets = [...placedBlocks, ...crops];
+            const intersects = buildRaycaster.intersectObjects(targets, true);
+
+            if (intersects.length > 0) {
+                const intersect = intersects[0];
+                if (intersect.distance > 30) return;
+                const hitObject = intersect.object;
+                
+                if (hitObject.parent && crops.includes(hitObject.parent)) {
+                    scene.remove(hitObject.parent);
+                    crops.splice(crops.indexOf(hitObject.parent), 1);
+                    return;
+                }
+
+                if (placedBlocks.includes(hitObject)) {
+                    if (hitObject.parent && hitObject.parent.type === 'Group') {
+                        const group = hitObject.parent;
+                        scene.remove(group);
+                        for (let i = placedBlocks.length - 1; i >= 0; i--) {
+                            if (placedBlocks[i].parent === group) placedBlocks.splice(i, 1);
+                        }
+                    } else {
+                        scene.remove(hitObject);
+                        placedBlocks.splice(placedBlocks.indexOf(hitObject), 1);
+                    }
+                }
+            }
+        }
+
+        function updateCrops(delta) {
+            crops.forEach(crop => {
+                if (crop.userData.age < crop.userData.maxAge) {
+                    crop.userData.age += delta;
+                    const progress = Math.min(1, crop.userData.age / crop.userData.maxAge);
+                    crop.scale.set(1, progress, 1);
+                    if (progress >= 1) crop.children.forEach(mesh => { mesh.material.color.setHex(0xFFD700); });
+                }
+            });
+        }
+
+        function getHeightAt(x, z) {
+            const halfSize = CHUNK_SIZE / 2 - 2;
+            if (x < -halfSize || x > halfSize || z < -halfSize || z > halfSize) return -100;
+            raycaster.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
+            const intersects = raycaster.intersectObject(terrainMesh);
+            if (intersects.length > 0) return intersects[0].point.y;
+            return 0;
+        }
+
+        function swingHand() {
+            if (isSwinging) return;
+            isSwinging = true;
+            swingProgress = 0;
+        }
+
+        function updateHandAnimation(delta) {
+            if (!isSwinging) {
+                const time = performance.now() * 0.002;
+                handGroup.rotation.z = Math.sin(time) * 0.05;
+                handGroup.rotation.x = 0.2 + Math.cos(time * 0.5) * 0.05;
+                return;
+            }
+            swingProgress += delta * 5;
+            if (swingProgress < 1) {
+                handGroup.rotation.x = 0.2 - Math.sin(swingProgress * Math.PI) * 1.5; 
+                handGroup.rotation.z = -Math.sin(swingProgress * Math.PI) * 0.5;
+                handGroup.position.z = -1 - Math.sin(swingProgress * Math.PI) * 0.5;
+            } else {
+                isSwinging = false;
+                handGroup.rotation.set(0.2, -0.2, 0);
+                handGroup.position.set(0.5, -0.4, -1);
+            }
+        }
+
+        function updateYetis(delta) {
+            const time = performance.now() * 0.001;
+            yetis.forEach(yeti => {
+                yeti.scale.y = 1 + Math.sin(time * 2 + yeti.userData.id) * 0.02;
+                yeti.rotation.y += Math.sin(time * 0.5 + yeti.userData.id) * 0.005;
+            });
+        }
+
+        function updateUI(key) {
+            document.querySelectorAll('.slot').forEach(el => el.classList.remove('active'));
+            document.getElementById('slot-' + key).classList.add('active');
+            currentBlockType = parseInt(key);
+            updateHandVisuals();
+        }
+
+        function onKeyDown(event) {
+            switch (event.code) {
+                case 'ArrowUp': case 'KeyW': moveForward = true; break;
+                case 'ArrowLeft': case 'KeyA': moveLeft = true; break;
+                case 'ArrowDown': case 'KeyS': moveBackward = true; break;
+                case 'ArrowRight': case 'KeyD': moveRight = true; break;
+                case 'Space': if (canJump) { velocity.y += 150; canJump = false; } break;
+                
+                case 'KeyE': toggleMenu(); break;
+                case 'KeyC': toggleCrafting(); break;
+                
+                case 'Digit1': updateUI(1); break;
+                case 'Digit2': updateUI(2); break;
+                case 'Digit3': updateUI(3); break;
+                case 'Digit4': updateUI(4); break;
+                case 'Digit5': updateUI(5); break;
+                case 'Digit6': updateUI(6); break;
+                case 'Digit7': updateUI(7); break;
+                case 'Digit8': if(inventory.axe) updateUI(8); break;
+                case 'Digit9': if(inventory.pickaxe) updateUI(9); break;
+                case 'Digit0': updateUI(10); break;
+            }
+        }
+
+        function onKeyUp(event) {
+            switch (event.code) {
+                case 'ArrowUp': case 'KeyW': moveForward = false; break;
+                case 'ArrowLeft': case 'KeyA': moveLeft = false; break;
+                case 'ArrowDown': case 'KeyS': moveBackward = false; break;
+                case 'ArrowRight': case 'KeyD': moveRight = false; break;
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (controls.isLocked) {
+                const time = performance.now();
+                const delta = Math.min((time - prevTime) / 1000, 0.1); 
+
+                velocity.x -= velocity.x * 10.0 * delta;
+                velocity.z -= velocity.z * 10.0 * delta;
+                velocity.y -= 9.8 * 30.0 * delta;
+
+                direction.z = Number(moveForward) - Number(moveBackward);
+                direction.x = Number(moveRight) - Number(moveLeft);
+                direction.normalize();
+
+                const speed = 400.0;
+                if (moveForward || moveBackward) velocity.z -= direction.z * speed * delta;
+                if (moveLeft || moveRight) velocity.x -= direction.x * speed * delta;
+
+                const yawObject = controls.getObject();
+                yawObject.translateX(-velocity.x * delta);
+                yawObject.translateZ(velocity.z * delta);
+                
+                const currentPos = yawObject.position;
+                
+                let groundHeight = getHeightAt(currentPos.x, currentPos.z);
+                
+                raycaster.set(currentPos, new THREE.Vector3(0, -1, 0));
+                const blockIntersects = raycaster.intersectObjects(placedBlocks);
+                if (blockIntersects.length > 0) {
+                    const blockHeight = blockIntersects[0].point.y;
+                    if (blockHeight > groundHeight) groundHeight = blockHeight;
+                }
+
+                if (currentPos.y < groundHeight + PLAYER_HEIGHT) {
+                    velocity.y = Math.max(0, velocity.y);
+                    currentPos.y = groundHeight + PLAYER_HEIGHT;
+                    canJump = true;
+                }
+
+                yawObject.position.y += velocity.y * delta;
+                if (yawObject.position.y < -50) { velocity.y = 0; yawObject.position.set(0, 50, 0); }
+
+                updateHandAnimation(delta);
+                updateYetis(delta);
+                updateCrops(delta);
+                updateNPC(delta);
+                
+                document.getElementById('fps').innerText = Math.round(1/delta);
+                prevTime = time;
+            } else {
+                prevTime = performance.now();
+            }
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
